@@ -1,0 +1,39 @@
+name: Test
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - run: npm ci --no-fund --no-audit --ignore-scripts
+      - run: npm run build
+      - run: npm test
+      - run: npm run smoke
+      - run: bash -n install.sh && bash -n deploy/postgres-init.sh
+      - run: python3 -m unittest qa.test_install qa.test_bootstrap
+      - run: docker compose --profile '*' config --quiet
+  installer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        db: [sqlite, postgres, mysql, mariadb]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y python3-pexpect
+      - run: /usr/bin/python3 qa/installer.py ${{ matrix.db }}
+      - if: matrix.db == 'sqlite'
+        run: /usr/bin/python3 qa/installer.py sqlite --direct

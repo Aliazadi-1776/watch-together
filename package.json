@@ -1,0 +1,20 @@
+{
+  "name": "watch-together",
+  "private": true,
+  "version": "2.4.0",
+  "workspaces": [
+    "backend",
+    "frontend"
+  ],
+  "engines": {
+    "node": ">=24.0.0"
+  },
+  "scripts": {
+    "build": "npm run build -w frontend && npm run build -w backend",
+    "start": "node backend/dist/main.js",
+    "test": "npm run build -w backend && node --test backend/test/*.test.js frontend/test/*.test.js",
+    "migrate": "node backend/dist/cli.js migrate",
+    "admin": "node backend/dist/cli.js admin",
+    "smoke": "node qa/installation.mjs"
+  }
+}

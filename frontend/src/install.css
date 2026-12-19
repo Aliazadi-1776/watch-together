@@ -1,0 +1,55 @@
+.entry-header .install-action {
+  min-height: 44px;
+  padding: 6px 15px;
+  border-radius: 24px;
+  color: var(--ink);
+}
+.entry-header .install-action svg, .room-lobby .install-action svg { color: var(--accent); }
+.room-lobby .install-action { display: flex; margin: 12px auto 0; }
+.install-guide {
+  width: min(392px, calc(100vw - 32px));
+  padding: 0;
+  border-radius: 23px;
+  max-height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overscroll-behavior: contain;
+  box-shadow: 0 22px 76px #0006;
+}
+.install-guide::backdrop { background: #030c15c9; }
+.install-guide section { padding: 22px; }
+.install-guide header { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+.install-guide img { border-radius: 13px; }
+.install-guide h2 { font-weight: 850; font-size: 22px; }
+.install-guide header button { margin-inline-start: auto; }
+.install-guide ol { display: grid; gap: 14px; counter-reset: steps; }
+.install-guide li { position: relative; padding-inline-start: 37px; counter-increment: steps; }
+.install-guide li::before {
+  content: counter(steps, persian);
+  position: absolute; inset-inline-start: 0; top: 1px;
+  background: var(--inset); color: var(--accent);
+  font-weight: 800; line-height: 26px; width: 26px;
+  border-radius: 50%; text-align: center;
+}
+.install-guide li, .install-guide p { font-size: 15px; line-height: 1.95; }
+.install-guide bdi { color: var(--accent); font: 650 .94em Inter, sans-serif; }
+.install-guide b svg { display: inline; vertical-align: -2px; color: var(--accent); }
+.install-guide .primary { width: 100%; min-height: 48px; }
+.install-guide small {
+  display: block;
+  border-top: 1px solid var(--line);
+  margin-top: 19px;
+  padding-top: 15px;
+  color: var(--low);
+  font-size: 13px;
+}
+@media (max-width:850px) and (orientation:portrait), (max-width:670px), (max-height:540px) {
+  .entry-header .install-action { background: #08171ec9; color: #fff7ec; border-color: #ffffff45; padding-inline: 12px; }
+  .entry-header .install-action svg { color: #ffad69; }
+}
+@media (max-height:420px) {
+  .install-guide { width: min(500px, calc(100vw - 48px)); }
+  .install-guide section { padding: 12px 19px; }
+  .install-guide header { margin-bottom: 10px; }
+  .install-guide img { width: 42px; height: 42px; }
+  .install-guide ol { gap: 8px; }
+  .install-guide small { margin-top: 11px; padding-top: 9px; }
+}

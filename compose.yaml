@@ -1,0 +1,123 @@
+services:
+  watch:
+    build:
+      context: .
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:24-bookworm-slim}
+        WATCH_TRANSCODE: "${WATCH_TRANSCODE:-1}"
+    init: true
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${APP_PORT:-3407}:3407"
+    environment:
+      PUBLIC_ORIGIN: "${PUBLIC_ORIGIN:-http://localhost:3407}"
+      WATCH_DB: "${WATCH_DB:-sqlite}"
+      DB_HOST: "${DB_HOST:-}"
+      DB_PORT: "${DB_PORT:-}"
+      DB_NAME: "${DB_NAME:-watch_together}"
+      DB_USER: "${DB_USER:-watch_together}"
+      DB_PASSWORD: "${DB_PASSWORD:-}"
+      DB_PASSWORD_B64: "${DB_PASSWORD_B64:-}"
+      DB_TLS: "${DB_TLS:-0}"
+      WATCH_MIGRATE: "${WATCH_MIGRATE:-1}"
+      TRUST_PROXY: "${TRUST_PROXY:-0}"
+      WATCH_TRANSCODE: "${WATCH_TRANSCODE:-1}"
+      WATCH_PLAYBACK_STATS: "${WATCH_PLAYBACK_STATS:-0}"
+      CCLOUD_API_KEY: "${CCLOUD_API_KEY:-}"
+      VOICE_TURN_URLS: "${VOICE_TURN_URLS:-}"
+      VOICE_TURN_SECRET: "${VOICE_TURN_SECRET:-}"
+    volumes:
+      - watch-data:/data
+    extra_hosts:
+      - host.docker.internal:host-gateway
+    read_only: true
+    tmpfs:
+      - /tmp:size=32m
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3407/watch/api/health').then(r=>process.exit(r.ok?0:1))"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 12
+
+  postgres:
+    profiles: [postgres]
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-watch_together}
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_ROOT_PASSWORD:-}
+      WATCH_USER: ${DB_USER:-watch_together}
+      WATCH_PASSWORD: ${DB_PASSWORD:-}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-watch.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\""]
+      interval: 4s
+      timeout: 4s
+      retries: 45
+
+  mysql:
+    profiles: [mysql]
+    image: ${MYSQL_IMAGE:-mysql:8.4}
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_NAME:-watch_together}
+      MYSQL_USER: ${DB_USER:-watch_together}
+      MYSQL_PASSWORD: ${DB_PASSWORD:-}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql --protocol=tcp -h127.0.0.1 -u\"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1'"]
+      interval: 4s
+      timeout: 5s
+      retries: 45
+
+  mariadb:
+    profiles: [mariadb]
+    image: ${MARIADB_IMAGE:-mariadb:11.4}
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: ${DB_NAME:-watch_together}
+      MARIADB_USER: ${DB_USER:-watch_together}
+      MARIADB_PASSWORD: ${DB_PASSWORD:-}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-}
+    volumes:
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 4s
+      timeout: 5s
+      retries: 45
+
+  caddy:
+    profiles: [https]
+    image: ${CADDY_IMAGE:-caddy:2-alpine}
+    restart: unless-stopped
+    environment:
+      SITE_DOMAIN: ${SITE_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      watch:
+        condition: service_healthy
+
+volumes:
+  watch-data:
+  postgres-data:
+  mariadb-data:
+  mysql-data:
+  caddy-data:
+  caddy-config:

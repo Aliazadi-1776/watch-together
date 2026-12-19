@@ -1,0 +1,19 @@
+{
+  "id": "/watch/",
+  "start_url": "/watch/",
+  "scope": "/watch/",
+  "name": "سینما | تماشای جمعی",
+  "short_name": "سینما",
+  "description": "با دوستانتان هم‌زمان فیلم ببینید و با هم حرف بزنید.",
+  "lang": "fa",
+  "dir": "rtl",
+  "display": "standalone",
+  "background_color": "#09161d",
+  "theme_color": "#09161d",
+  "categories": ["entertainment", "social"],
+  "icons": [
+    { "src": "ascii-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "ascii-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "ascii-mask-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
