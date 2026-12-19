@@ -34,3 +34,21 @@ On a fresh VPS, separately verify prerequisite installation and public HTTPS usi
 ## Optional browser check
 
 Install `playwright-core` in a test environment and set `CHROME_PATH` to a Chromium-based browser. After building, run `node qa/pwa.mjs` to check the manifest, offline fallback, install flow and layouts. This test uses a temporary browser profile and a loopback server.
+
+## Two-browser screen sharing
+
+Use the same Playwright and Chrome setup on Linux after building the project. Each run starts a loopback server and creates disposable SQLite accounts. It removes its temporary database and movie fixture when finished.
+
+```bash
+node qa/display-pair.mjs stress
+node qa/display-pair.mjs movies
+node qa/display-pair.mjs native
+```
+
+- `stress` sends synthetic video and a test tone, checks voice traffic and reconnects, and exercises the mobile chat keyboard layout, cancellation, video-only sharing and presenter departure.
+- `movies` uses FFmpeg to generate an MP4 and checks the playback position after ending a share and switching movies.
+- `native` uses Chrome’s tab picker with a generated test page in a disposable browser profile. It checks decoded frames and measures the received audio frequency. This mode requires Chrome with tab capture support.
+
+To exercise TURN explicitly, set `VOICE_TURN_URLS` and `VOICE_TURN_SECRET` for a test relay and use `relay` or `nativeRelay`. Only the latter uses tab capture. The default tests do not require a relay.
+
+For a manual Linux check, play two distinguishable sounds in different applications on one output. Follow the [PipeWire guide](LINUX-AUDIO.fa.md) and check that the viewer hears only the selected app in app mode and both sounds in output mode. Stop the helper while broadcasting and check that sharing ends.

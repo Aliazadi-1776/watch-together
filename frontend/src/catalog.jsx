@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDownLeft, ArrowRight, Captions, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, Film, Languages, Link2, ListVideo, Play, Plus, Search, Tv, X } from 'lucide-react';
+import { ArrowDownLeft, ArrowRight, Captions, Check, ChevronDown, ChevronLeft, ChevronRight, Clapperboard, MonitorUp, Film, Languages, Link2, ListVideo, Play, Plus, Search, Tv, X } from 'lucide-react';
 import { createPortal } from 'react-dom';
 import { rankedSources } from './playback-route.js';
 import { api, message, number } from './service.js';
@@ -116,13 +116,14 @@ function Shelves({ items, pick, seeAll, compact = false }) {
   </div>;
 }
 
-export function Marquee({ discovery, browse, manual }) {
+export function Marquee({ discovery, browse, manual, canShare }) {
   return <div className="screen-empty" dir="rtl">
     <div className="marquee-art">
       <div className="marquee-copy">
         <h2>امشب چی ببینیم؟</h2>
         <button className="empty-catalog" type="button" onClick={() => browse()}><Search size={20}/>جست‌وجوی فیلم و سریال</button>
         <div className="empty-secondary">
+          {canShare && <button type="button" onClick={() => manual('screen')}><MonitorUp size={17}/>اشتراک صفحه</button>}
           <button type="button" onClick={() => manual('online')}><Link2 size={17}/> لینک مستقیم</button>
           <button type="button" onClick={() => manual('local')}><Clapperboard size={17}/> فایل دستگاه</button>
         </div>

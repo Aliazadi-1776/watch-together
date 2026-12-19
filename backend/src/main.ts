@@ -38,7 +38,7 @@ app.use((req: Request, res: Response, next: NextFunction) => {
     'X-Content-Type-Options': 'nosniff',
     'X-Robots-Tag': 'noindex, nofollow',
     'X-Frame-Options': 'DENY',
-    'Permissions-Policy': 'microphone=(self), camera=()',
+    'Permissions-Policy': 'microphone=(self), display-capture=(self), camera=()',
     'Content-Security-Policy': "default-src 'none'; manifest-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: https://archive.org https://*.archive.org https://image.tmdb.org https://server-hi-speed-iran.info https://images.metahub.space https://live.metahub.space; connect-src 'self' " + media + "; media-src 'self' blob: " + media + "; worker-src 'self' blob:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
   });
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {

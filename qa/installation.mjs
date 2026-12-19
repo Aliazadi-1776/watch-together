@@ -24,7 +24,10 @@ async function check(port,password,phase){
   for(const path of ['','admin','pwa/manifest.webmanifest','sw.js']){
     const res=await fetch(base+path);
     assert.equal(res.status,200,path);
-    if(path==='') assert.match(await res.text(),/\/watch\/assets\//);
+    if(path===''){
+      assert.match(res.headers.get('permissions-policy') ?? '', /display-capture=\(self\)/);
+      assert.match(await res.text(),/\/watch\/assets\//);
+    }
   }
   assert.equal((await api('login','POST',{username:'admin',password})).user.role,'admin');
   assert.match(headers.Cookie,/^watch_sid=[a-f0-9]{64}$/);

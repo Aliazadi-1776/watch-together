@@ -335,7 +335,8 @@ function createVoice(socket, onState) {
       }
       request.stream = stream;
       const [track] = stream.getAudioTracks();
-      if (!track) throw new Error('missing_audio');
+      // A new virtual audio input can become the default when no real mic is connected.
+      if (!track || /Cinema (App|System) Audio/.test(track.label)) throw new Error('missing_audio');
       if (!session) await join();
       if (capture !== request || !session) return;
       if (track.readyState !== 'live') throw new Error('missing_audio');

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronDown, DoorOpen, FileVideo, Headphones, Info, Link, ListVideo, LockKeyhole, MessageSquare, Play, Search, RefreshCw, Send, Smile, UserPlus, Users, X } from 'lucide-react';
-import { History } from 'lucide-react';
+import { ChevronDown, DoorOpen, FileVideo, Headphones, History, Info, Link, ListVideo, LockKeyhole, MessageSquare, MonitorUp, Play, RefreshCw, ScreenShareOff, Search, Send, Smile, UserPlus, Users, X } from 'lucide-react';
+import { useDisplay } from './display.jsx';
 import { HistoryDialog, useProgress } from './history.jsx';
 import { Connection } from './connection.jsx';
 import { readout, monitorDownload } from './metrics.js';
@@ -38,6 +38,8 @@ function useRoomViewport() {
       root.style.setProperty('--room-height', viewport.height + 'px');
       root.style.setProperty('--room-top', viewport.offsetTop + 'px');
       root.toggleAttribute('data-short-room', viewport.height < 535);
+      root.toggleAttribute('data-low-chat', viewport.height < 305);
+      root.toggleAttribute('data-keyboard-room', window.innerHeight - viewport.height > 100);
     }
     resize();
     viewport.addEventListener('resize', resize);
@@ -48,6 +50,8 @@ function useRoomViewport() {
       root.style.removeProperty('--room-height');
       root.style.removeProperty('--room-top');
       root.removeAttribute('data-short-room');
+      root.removeAttribute('data-low-chat');
+      root.removeAttribute('data-keyboard-room');
     };
   }, []);
 }
@@ -334,8 +338,10 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
   useEffect(()=>monitorDownload(video,source,download),[video,source?.id,download]);
   const indicators = <Connection ping={channel.ping} download={download} online={online} connection={connection}
     video={video} source={source} playback={state?.playback} offset={offset} estimate={estimate} immersive={immersive}/>;
-  const isHost = Boolean(local && source?.id === local.id);
-  const { remote, streamStatus, retryStream } = useStream(socket, source, state?.hostAvailable, isHost, video, online);
+  const display = useDisplay(socket,source,online);
+  const isHost = Boolean(display.stream || (local && source?.id === local.id));
+  const sharing = source?.mode === 'screen';
+  const { remote, streamStatus, retryStream } = useStream(socket, source, state?.hostAvailable, isHost, video, online, display.stream);
   const showQueue = sideView === 'queue';
   const showChat = sideView === 'chat' && settings.chatEnabled && (chatPreference ?? settings.chatVisible);
   const lastMessage = chat.at(-1)?.id || 0;
@@ -371,6 +377,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
       sheet.current.close();
       setMobileView('movie');
     }
+    if (mode === 'screen') return display.open();
     dialog.current.showModal();
   }
   function openCatalog(retry = false, start = null) {
@@ -402,7 +409,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
     catch (issue) { setWarn(message(issue)); }
   }
   function resync() {
-    if (!isHost && source?.mode === 'local') retryStream();
+    if (!isHost && (sharing || source?.mode === 'local')) retryStream();
     else setSyncRequest((previous) => previous + 1);
   }
   async function copyRoomLink() {
@@ -427,7 +434,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
     }
   }
   function command(...args) {
-    if (source && online) channel.commands.command(source.id, ...args);
+    if (source && online && !sharing) channel.commands.command(source.id, ...args);
   }
 
   const chatProps = {
@@ -435,7 +442,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
     sendMessage: (text) => send(socket, 'chat:send', text)
   };
   const mobileNav = immersive && <MobileNavigation view="movie" change={setMobileView} chatEnabled={settings.chatEnabled}/>;
-  const mobileSheet = immersive && <dialog className="mobile-room-sheet" ref={sheet} aria-labelledby="mobile-panel-title"
+  const mobileSheet = immersive && <dialog className="mobile-room-sheet" data-view={mobileView} ref={sheet} aria-labelledby="mobile-panel-title"
     onCancel={() => setMobileView('movie')}>
     <header className="mobile-sheet-header">
       <h2 id="mobile-panel-title">{{ chat: 'گفت‌وگوی اتاق', voice: 'اعضا و تماس', queue: 'صف تماشا', details: 'جزئیات اتاق' }[mobileView] || 'اتاق'}</h2>
@@ -453,7 +460,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
     <div className="mobile-details" hidden={mobileView !== 'details'}>
       <div className="room-privacy"><LockKeyhole size={15}/> اتاق خصوصی <span className={'connection' + (online ? ' online' : '')} role="status"><i/>{connection}</span></div>
       <h3 dir="auto">{source?.title || 'فیلمی انتخاب نشده'}</h3>
-      {source && <p className="muted">{source.mode === 'local' ? 'فایل از دستگاه ' + source.senderName : 'لینک مستقیم'}</p>}
+      {source && <p className="muted">{sharing ? 'اشتراک زندهٔ ' + source.senderName : source.mode === 'local' ? 'فایل از دستگاه ' + source.senderName : 'لینک مستقیم'}</p>}
       <div className="mobile-details-actions">
         <button type="button" className="primary" onClick={openSource}><FileVideo size={17}/>{source ? 'تغییر فیلم' : 'انتخاب فیلم'}</button>
         <button type="button" className="quiet" onClick={copyRoomLink}><Link size={17}/> کپی لینک</button>
@@ -473,6 +480,10 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
       <bdi className="room-name">{roomTitle}</bdi>
       {!immersive && indicators}
       <div className="room-header-actions">
+        {display.stream ? <button className="display-trigger is-sharing" type="button" onClick={display.stop}
+          aria-label="پایان اشتراک صفحه" title="پایان اشتراک صفحه"><ScreenShareOff size={19}/><span>پایان اشتراک</span></button>
+          : !sharing && (display.supported || !compact) && <button className="display-trigger" type="button" onClick={display.open}
+            disabled={!online} aria-label="اشتراک صفحه" aria-haspopup="dialog" title="اشتراک صفحه"><MonitorUp size={19}/><span>اشتراک صفحه</span></button>}
         <button className="open-history" type="button" onClick={()=>setHistoryOpen(true)}
           title="تاریخچهٔ تماشا" aria-label="تاریخچهٔ تماشا" aria-haspopup="dialog">
           <History size={20}/><span>تاریخچه</span>
@@ -510,11 +521,11 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
     </header>
     {historyOpen && <HistoryDialog socket={socket} current={source} close={()=>setHistoryOpen(false)}/>}
     <div className="cinema-main">
-      <Player socket={socket} state={state} online={online} offset={offset} isHost={isHost} localURL={local?.url}
+      <Player display={display} socket={socket} state={state} online={online} offset={offset} isHost={isHost} localURL={local?.url}
         remote={remote} streamStatus={streamStatus} retryStream={retryStream} command={command} preview={channel.preview}
         video={video} setVideo={setVideo}
         openCatalog={openCatalog} immersive={immersive} onImmersive={setImmersive} syncRequest={syncRequest}
-        marquee={<Marquee discovery={discovery} browse={openCatalog} manual={openSource}/>}
+        marquee={<Marquee canShare={display.supported} discovery={discovery} browse={openCatalog} manual={openSource}/>}
         catalog={<CatalogDialog discovery={discovery} start={catalogStart} dialog={catalogDialog} retryURL={retryURL} active={catalogOpen} onClose={() => setCatalogOpen(false)}
           onSelect={chooseCatalog} manual={openSource}/>}
         compact={compact} indicators={immersive && indicators} mobileNav={mobileNav} mobileSheet={mobileSheet} voice={voice}
@@ -525,13 +536,15 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
       {source && <footer className="film-summary" dir="rtl">
         <Poster src={source.details?.poster} className="film-mark"/>
         <div className="film-caption"><h2>
-          <button type="button" onClick={() => openCatalog(true)} title="قسمت‌ها و نسخه‌های پخش" aria-label={'انتخاب قسمت یا نسخه، ' + source.title}>
+          {sharing ? <strong>اشتراک صفحه</strong> : <button type="button" onClick={() => openCatalog(true)} title="قسمت‌ها و نسخه‌های پخش" aria-label={'انتخاب قسمت یا نسخه، ' + source.title}>
             <bdi>{source.title}</bdi><ChevronDown size={16}/>
-          </button></h2>
+          </button>}</h2>
           <p dir="auto">{[source.details?.year, ...(source.details?.genres || []).map(genre), duration(source.details?.duration),
-            source.mode === 'local' ? source.senderName : !source.details?.year ? source.format.toUpperCase() : ''].filter(Boolean).join(' · ')}</p>
+            sharing ? source.senderName + (source.audio ? ' · همراه صدا' : ' · بدون صدا') : source.mode === 'local' ? source.senderName : !source.details?.year ? source.format.toUpperCase() : ''].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className="film-actions" dir="rtl">
+        {sharing ? <div className="film-actions" dir="rtl">
+          {!isHost && <button type="button" className="quiet" onClick={resync} aria-label="اتصال دوباره" title="اتصال دوباره" disabled={!online}><RefreshCw size={17}/><span>اتصال دوباره</span></button>}
+        </div> : <div className="film-actions" dir="rtl">
           <button className="quiet" type="button" disabled={!online || source.mode !== 'online' || queue.some(item => item.url === source.url)}
             aria-label="افزودن به صف" title="افزودن به صف" onClick={() => changeQueue({ action: 'bookmark' })}><ListVideo size={20}/><span>افزودن به صف</span></button>
           <button className="quiet" type="button" disabled={!online} onClick={resync} aria-label="همگام‌سازی" title="همگام‌سازی"><RefreshCw size={18}/><span>همگام‌سازی</span></button>
@@ -545,7 +558,7 @@ export function Room({ user, settings, onSettings, onSessionLost, accountTools, 
               }}>تغییر فیلم</button>
             </div>
           </details>
-        </div>
+        </div>}
       </footer>}
     </div>
     <aside className="chat-column" aria-label="گفت‌وگو و تماشا" dir="rtl">

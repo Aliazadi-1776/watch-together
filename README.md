@@ -2,7 +2,7 @@
 
 **[راهنمای نصب فارسی](README.fa.md)** · [Tests](docs/TESTING.md)
 
-A self-hosted, private watch room with a Persian interface. Watch together, share playback controls, talk over voice or text, add subtitles and resume from shared history. Each installation hosts one room. The administrator creates member accounts.
+A self-hosted, private watch room with a Persian interface. Watch together, share playback controls, share a screen with audio, talk over voice or text, add subtitles and resume from shared history. Each installation hosts one room. The administrator creates member accounts.
 
 ## Install on your Linux server
 
@@ -39,6 +39,14 @@ The build needs access to system repositories, a container registry and npm. The
 
 For a restricted network, a trusted Node 24 Bookworm image with npm, the standard `node` user, FFmpeg and FFprobe already installed can skip downloading the media packages. Set `WATCH_NODE_IMAGE` at the first launch, for example `sudo env WATCH_NODE_IMAGE=registry.example.org/media/node:24 bash install.sh`. For an existing installation set `NODE_IMAGE` in `.env`. If a build fails while downloading FFmpeg, the installer offers to retry in direct mode and saves that choice only after a successful build. To enable conversion later, set `WATCH_TRANSCODE=1` and rerun the installer.
 
+### Share a screen with audio
+
+On a desktop browser, open the room over HTTPS or localhost. Select **اشتراک صفحه** next to History and choose a tab, an application window or the entire screen. Enable audio in the browser picker if available. Check the preview and audio meter before broadcasting. Everyone in the room, including later arrivals, can watch. System audio can include notifications and the voice call.
+
+Stop sharing from the room or browser to return to the previous online movie, paused at its saved position. If you shared a local file, select it again. Screen shares do not appear in watch history.
+
+If the browser on Linux only provides video, the presenter can use the optional [PipeWire helper](frontend/src/cinema-audio.py). Download it from the preview, play the movie, and run `python3 cinema-audio.py` on the **presenter's desktop** without sudo. Choose the app or output, keep the terminal open, then click **اتصال صدای لینوکس**. If the browser hides device labels, granting microphone access briefly opens the default input to identify the virtual source. Only the selected Cinema input is added to the broadcast. Press Ctrl+C in the terminal to remove the virtual input. See the [Persian guide](docs/LINUX-AUDIO.fa.md).
+
 ### Operations
 
 Run commands in the installation directory, using the same account as during installation.
@@ -53,4 +61,4 @@ sudo docker compose start
 - **Resume or upgrade** — retain `.env` and the directory. Copy in updated source files, then run `sudo bash install.sh` again when the room is idle. Existing admins and credentials are preserved. The first admin prompt reappears if setup was interrupted before creation. Keep each installation in a separate directory.
 - **Configuration** — let the installer create `.env`. See [.env.example](.env.example) for optional overrides. The file is private, including Base64-encoded external database passwords. Never publish or shell-source it. Use `NODE_IMAGE` or the corresponding database or Caddy image variable to specify a trusted mirror. Changing engines does not migrate data.
 - **Backups** — preserve `.env`, the project’s `watch-data` volume and a native backup of any server database. Stop `watch` before copying SQLite files. Accounts and settings live in the selected database. The shared history file `/data/room.json` can contain sensitive URLs. Sessions and active playback are in memory. Restore data under the original project name with compatible database versions. Avoid `docker compose down -v` on an installation you want to keep.
-- **Optional services** — catalogs and subtitle search rely on third parties. Direct playback works without a catalog key. Configure `CCLOUD_API_KEY` for the optional provider, or `VOICE_TURN_URLS` and `VOICE_TURN_SECRET` for an existing TURN relay. These services are not provisioned by this installer. Only share content you have permission to use.
+- **Optional services** — catalogs and subtitle search rely on third parties. Direct playback works without a catalog key. Configure `CCLOUD_API_KEY` for the optional provider, or `VOICE_TURN_URLS` and `VOICE_TURN_SECRET` for an existing TURN relay used by voice and screen sharing. These services are not provisioned by this installer. Only share content you have permission to use.

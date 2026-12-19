@@ -24,6 +24,7 @@ const onlineInput = z.object({
 const sourceInput = z.discriminatedUnion('mode', [
   z.object({ mode: z.literal('clear') }).strict(),
   onlineInput,
+  z.object({mode:z.literal('screen'), current:z.uuid().nullable(), audio:z.boolean()}).strict(),
   z.object({ mode: z.literal('local'), title, format: z.enum(formats), size: z.number().int().positive() }).strict()
 ]);
 const queueInput = z.discriminatedUnion('action', [
@@ -50,6 +51,7 @@ export type OnlineSource = { id: string; mode: 'online'; title: string; format: 
   details?: z.infer<typeof filmDetails>; queueId?: string };
 type Source =
   | OnlineSource
+  | { id:string; mode:'screen'; title:string; format:'live'; senderName:string; audio:boolean }
   | { id: string; mode: 'local'; title: string; format: Format; sender: string; senderName: string; duration?: number };
 type Playback = { waiting?: 'start'; version: number; position: number; paused: boolean; rate: number; at: number };
 type ChatMessage = { id: number; username: string; displayName: string; body: string; at: number };
@@ -81,6 +83,7 @@ export class Room {
   readonly peers = new Map<string, Peer>();
   private readonly call = new Map<string, { userId: number; muted: boolean; callId: string }>();
   hostSocket: string | null = null;
+  private display: {owner:string; movie:OnlineSource|null; position:number; deadline:ReturnType<typeof setTimeout>} | null = null;
   source: Source | null = null;
   queue: OnlineSource[] = [];
   playback = initialPlayback();
@@ -110,7 +113,7 @@ export class Room {
       format: this.source!.format, senderName: (this.source as Extract<Source, { mode: 'local' }>).senderName,
       duration: (this.source as Extract<Source, { mode: 'local' }>).duration
     } : this.source;
-    return { source, adaptiveMedia: transcodeEnabled, playbackStats: playbackStatsUntil(), queue: this.queue, playback: this.playback, hostAvailable: !local || Boolean(this.hostSocket), settings: publicSettings(this.settings) };
+    return { source, adaptiveMedia: transcodeEnabled, playbackStats: playbackStatsUntil(), queue: this.queue, playback: this.playback, hostAvailable: (!local && this.source?.mode!=='screen') || Boolean(this.hostSocket), settings: publicSettings(this.settings) };
   }
 
   canJoin(user: User) {
@@ -143,7 +146,8 @@ export class Room {
       if (this.playback.waiting) this.finishWait();
     } else if (this.playback.waiting && (!this.waitingFor.size || this.members.size===1)) this.finishWait();
     this.leaveVoice(socket);
-    if (this.hostSocket === socket) this.changeHost(null);
+    if (this.display?.owner === socket) this.stopStream(socket, this.source?.id);
+    else if (this.hostSocket === socket) this.changeHost(null);
     for (const [guest, pair] of this.peers) {
       if (pair.guest === socket) {
         this.peers.delete(guest);
@@ -181,6 +185,7 @@ export class Room {
     this.chat = [];
     this.clearWait();
     this.onMediaReset();
+    this.forgetDisplay();
     this.source = null;
     this.queue = [];
     this.playback = initialPlayback();
@@ -229,6 +234,21 @@ export class Room {
     const parsed = sourceInput.safeParse(data);
     if (!member || !parsed.success) return 'invalid_source';
     const input = parsed.data;
+    if (input.mode === 'screen') {
+      if (this.display) return 'screen_busy';
+      if ((this.source?.id ?? null) !== input.current) return 'stale_playback';
+      const id=randomUUID();
+      const movie=this.source?.mode==='online' ? this.source : null;
+      const position=this.currentPosition();
+      // Wait until the presenter has installed its signaling listeners before inviting viewers.
+      const deadline=setTimeout(()=>this.stopStream(socket,id),15000);
+      this.display={ owner:socket, movie, position, deadline };
+      this.activate({id,mode:'screen',format:'live',title:'اشتراک صفحه',senderName:member.user.displayName,audio:input.audio});
+      return null;
+    }
+    if (input.mode==='clear' && this.display) {
+      return this.stopStream(socket,this.source?.id) ? null : 'screen_busy';
+    }
     let source: Source | null = null;
     if (input.mode === 'online') {
       const online = this.onlineSource(input);
@@ -315,7 +335,26 @@ export class Room {
     return true;
   }
 
+  private forgetDisplay() {
+    if (this.display) clearTimeout(this.display.deadline);
+    this.display=null;
+  }
+
+  stopStream(socket:string, sourceId:unknown) {
+    if (!this.source || this.source.id!==sourceId) return false;
+    if (this.display?.owner===socket && this.source.mode==='screen') {
+      const {movie,position}=this.display;
+      // A late stop event must not clear a subsequently selected film.
+      this.activate(movie ? {...movie,id:randomUUID()} : null,true,movie ? position : 0);
+      return true;
+    }
+    if (this.source.mode!=='local' || socket!==this.hostSocket) return false;
+    this.changeHost(null);
+    return true;
+  }
+
   private activate(source: Source | null, paused = true, position = 0) {
+    if (source?.mode!=='screen') this.forgetDisplay();
     this.clearWait();
     this.onMediaReset();
     this.source = source;
@@ -366,6 +405,12 @@ export class Room {
   resumeHost(socket: string, sourceId: unknown) {
     const member = this.members.get(socket);
     const source = this.source;
+    if (source?.mode==='screen') {
+      if (!member || this.display?.owner!==socket || source.id!==sourceId) return false;
+      clearTimeout(this.display.deadline);
+      this.changeHost(socket);
+      return true;
+    }
     if (source?.mode !== 'local' || source.id !== sourceId || !member || source.sender !== member.session + ':' + member.tab) return false;
     this.changeHost(socket);
     return true;
@@ -390,6 +435,7 @@ export class Room {
     if (!parsed.success) return 'invalid_playback';
     const command = parsed.data;
     if (!this.source || this.source.id !== command.sourceId || command.version !== this.playback.version) return 'stale_playback';
+    if (this.source.mode === 'screen') return 'invalid_playback';
     if (this.source.mode === 'local' && !this.hostSocket) return 'host_unavailable';
     if (command.action === 'seek' && command.position === undefined) return 'invalid_playback';
     if (command.action === 'rate' && !rates.some((value) => value === command.rate)) return 'invalid_playback';
