@@ -275,9 +275,8 @@ export class WatchGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
 
   @SubscribeMessage('stream:stop')
   stop(@ConnectedSocket() socket: Socket, @MessageBody() id: unknown) {
-    if (!this.permitted(socket, 'resume', 12) && this.room.hostSocket === socket.id && this.room.source?.id === id) {
-      this.room.changeHost(null);
-    }
+    // Stopping one's own share must remain possible even after a burst of retries.
+    if (this.room.members.has(socket.id)) this.room.stopStream(socket.id, id);
     return { ok: true };
   }
 
@@ -286,7 +285,7 @@ export class WatchGateway implements OnGatewayInit, OnGatewayConnection, OnGatew
     const denied = this.permitted(socket, 'request', 12);
     if (denied) return denied;
     const host = this.room.hostSocket;
-    if (this.room.source?.mode !== 'local' || this.room.source.id !== sourceId || !host || host === socket.id) {
+    if ((this.room.source?.mode !== 'local' && this.room.source?.mode !== 'screen') || this.room.source.id !== sourceId || !host || host === socket.id) {
       return { error: 'host_unavailable' };
     }
     this.room.peers.set(socket.id, { host, guest: socket.id });

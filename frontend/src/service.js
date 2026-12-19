@@ -1,5 +1,6 @@
 export const base = import.meta.env.BASE_URL;
 export const errors = {
+  screen_busy: 'یکی از اعضا در حال اشتراک صفحه است.',
   history_error: 'ذخیرهٔ تاریخچه روی سرور با مشکل روبه‌رو شد.',
   history_missing: 'این مورد دیگر در تاریخچه نیست. فهرست را دوباره بگیرید.',
   network: 'ارتباط قطع شد. دوباره امتحان کنید.',

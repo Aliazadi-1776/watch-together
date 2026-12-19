@@ -11,6 +11,7 @@ function rate(n) {
 }
 function speedText(speed, source) {
   if (!source) return '—';
+  if (source.mode === 'screen') return 'زنده';
   if (source.mode === 'local') return 'محلی';
   switch (speed?.kind) {
     case 'fragment': return rate(speed.value)+' Mbps';
@@ -23,6 +24,7 @@ function speedText(speed, source) {
 }
 function speedHint(speed,source) {
   if (!source) return 'هنوز فیلمی انتخاب نشده.';
+  if (source.mode === 'screen') return 'اشتراک زندهٔ صفحه، بدون دانلود فایل فیلم.';
   if (source.mode === 'local') return 'فیلم از دستگاه فرستنده پخش می‌شود. دانلود اینترنتی فیلم اندازه‌گیری نمی‌شود.';
   switch(speed?.kind) {
     case 'fragment': return 'سرعت مؤثر آخرین قطعهٔ تصویر، از شروع درخواست تا پایان دریافت.';

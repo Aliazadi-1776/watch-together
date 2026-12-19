@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowDownToLine, Captions, Keyboard, ChevronDown, Link2, Maximize, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, Scan, Search, Settings, Shrink, Volume2, VolumeX } from 'lucide-react';
+import { ArrowDownToLine, Captions, Keyboard, ChevronDown, Link2, Maximize, Maximize2, Minimize2, Pause, PictureInPicture2, Play, RotateCcw, RotateCw, ScreenShareOff, Search, Settings, Shrink, Volume2, VolumeX } from 'lucide-react';
 import { aheadOf, localCorrection, downloadTrack, timelineAhead } from './sync-policy.js';
 import { useQuality, QualityDialog, usePlaybackBuffer } from './quality.jsx';
 import { useMediaPipeline } from './media-pipeline.js';
@@ -7,6 +7,7 @@ import { playerKey } from './player-keys.js';
 import { SubtitleDialog, KeyDialog } from './subtitle-dialog.jsx';
 import { SubtitleLayer, useCaptions } from './captions.jsx';
 import { VoiceControls, VoiceStatus } from './voice-panel.jsx';
+import { DisplayVideo } from './display.jsx';
 import { number } from './service.js';
 
 const speeds = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
@@ -28,7 +29,7 @@ export const estimate = (playback, offset) => playback
   ? playback.position + (playback.paused || playback.waiting ? 0 : Math.max(0, roomTime(offset) - playback.at) / 1000 * playback.rate) : 0;
 
 export function Player({
-  state, offset, online, socket, isHost, localURL, remote, streamStatus, retryStream, command, preview, video, setVideo, marquee,
+  state, offset, online, socket, display, isHost, localURL, remote, streamStatus, retryStream, command, preview, video, setVideo, marquee,
   compact, indicators, mobileNav, mobileSheet, sourcePicker, voice, voiceOutput, catalog, openCatalog, immersive, onImmersive, syncRequest
 }) {
   const panel = useRef(null);
@@ -42,7 +43,8 @@ export function Player({
   const playback = state?.playback;
   const intent = preview?.sourceId === screenSource?.id ? preview : null;
   const paused = intent?.paused ?? playback?.paused;
-  const guestStream = screenSource?.mode === 'local' && !isHost;
+  const live = screenSource?.mode === 'screen';
+  const guestStream = (live || screenSource?.mode === 'local') && !isHost;
   const [info, setInfo] = useState({ position: 0, duration: 0 });
   const [failed, setFailed] = useState(false);
   const [autoplay, setAutoplay] = useState(false);
@@ -122,7 +124,7 @@ export function Player({
   playbackRef.current = playback;
   const quality = useQuality(screenSource, state?.adaptiveMedia, announce);
   const [nativeOnly,setNativeOnly]=useState(false);
-  const sourceURL = screenSource?.mode === 'online' ? (nativeOnly ? quality.nativeURL : quality.url) : isHost ? localURL : null;
+  const sourceURL = screenSource?.mode === 'online' ? (nativeOnly ? quality.nativeURL : quality.url) : !live && isHost ? localURL : null;
   const sourceFormat = screenSource?.format;
   const presentation = guestStream ? remoteVideo.current : video;
   const subtitles = useCaptions(presentation, sourceFormat === 'mkv' ? screenSource.url || sourceURL : null, screenSource?.id);
@@ -149,6 +151,10 @@ export function Player({
     failed, hlsController, diagnostics:state?.playbackStats, offset, estimate, switching});
   useEffect(() => {
     setInfo({ position: 0, duration: 0 });
+    setAutoplay(false);
+    setFailed(false);
+    setBuffering(false);
+    setResolution(0);
     setScrub(null);
     setOpenOptions('');
     setControlsOpen(false);
@@ -190,13 +196,15 @@ export function Player({
 
   useEffect(() => {
     const element = remoteVideo.current;
-    if (!element || !remote) return;
+    if (!element || !remote || !guestStream) return;
+    element.muted = muted;
+    element.volume = volume * filmGain;
     element.srcObject = remote;
     element.play().catch((error) => {
       if (element.srcObject === remote && error.name === 'NotAllowedError') setAutoplay(true);
     });
     return () => { element.srcObject = null; };
-  }, [remote]);
+  }, [remote, guestStream]);
 
   useEffect(() => {
     const element = guestStream ? remoteVideo.current : video;
@@ -382,7 +390,7 @@ export function Player({
 
   const length = guestStream ? screenSource.duration || 0 : info.duration;
   const position = guestStream ? estimate(playback, offset.current) : info.position;
-  const canControl = Boolean(online && screenSource && playback && !failed && (guestStream ? state.hostAvailable : video && (screenSource.mode !== 'local' || state.hostAvailable)));
+  const canControl = Boolean(!live && online && screenSource && playback && !failed && (guestStream ? state.hostAvailable : video && (screenSource.mode !== 'local' || state.hostAvailable)));
   const displayPosition = (scrub != null && scrub<=length ? scrub : null) ?? intent?.position ?? position;
   const played = length ? Math.min(100, displayPosition / length * 100) : 0;
   const hasBuffer = screenSource?.mode==='online' && video && info.media===video && length>0 && !failed;
@@ -451,6 +459,7 @@ export function Player({
     function onKey(event) {
       const key = playerKey(event);
       if (!key || document.querySelector('dialog[open]')) return;
+      if (live && key!=='F' && (isHost || !screenSource.audio || !['M','ArrowUp','ArrowDown'].includes(key))) return;
       event.preventDefault();
       if (key === 'S') return openOverlay('subtitles');
       if (key === '?') return openOverlay('keys');
@@ -489,7 +498,7 @@ export function Player({
   return <section
     className={'player' + (expanded ? ' expanded' : '')} ref={panel} id="watch-player"
     aria-label="پخش‌کنندهٔ مشترک" tabIndex={0} data-controls={controlsOpen ? 'visible' : 'hidden'} data-source={screenSource ? 'loaded' : 'empty'}
-    data-fit={compact && fillFrame ? 'cover' : 'contain'} data-immersive={immersive}
+    data-live={live} data-fit={compact && fillFrame ? 'cover' : 'contain'} data-immersive={immersive}
     onPointerMove={(event) => {
       if (event.pointerType === 'mouse' && !event.target.closest('dialog')) showControls();
     }}
@@ -539,7 +548,8 @@ export function Player({
       else showControls();
     }}>
       <div ref={slot} style={{display:'contents'}}/>
-      {guestStream && <video ref={remoteVideo} playsInline autoPlay aria-label="ویدئوی دستگاه فرستنده"/>}
+      {live && display.stream && <DisplayVideo stream={display.stream} label="پیش‌نمایش اشتراک شما"/>}
+      {guestStream && <video key={screenSource.id} ref={remoteVideo} playsInline autoPlay onPlaying={() => setAutoplay(false)} aria-label={live ? 'تصویر زندهٔ صفحه' : 'ویدئوی دستگاه فرستنده'}/>}
       {!screenSource && marquee}
       {guestStream && streamStatus && <div className="video-overlay" role="status">
         <p>{streamStatus}</p>
@@ -573,7 +583,25 @@ export function Player({
         roomClock={guestStream ? () => estimate(playbackRef.current, offset.current) : null}/>}{feedback &&
         <span role="status" className="player-feedback" dir="rtl">{feedback}</span>}
     </div>
-    {screenSource && <div className="player-controls" dir="ltr">
+    {live && <div className="player-controls live-controls" dir="ltr">
+      <div className="controls-line">
+        {!isHost && screenSource.audio && <>
+          <button type="button" className="icon" aria-label={muted || !volume ? 'وصل صدای اشتراک' : 'قطع صدای اشتراک'} onClick={toggleMute}>
+            {muted || !volume ? <VolumeX/> : <Volume2/>}
+          </button>
+          {!compact && <input className="volume-range" type="range" min="0" max="1" step=".01" aria-label="بلندی صدای اشتراک"
+            value={muted ? 0 : volume} onChange={event => {setVolume(Number(event.target.value));setMuted(false);}}/>}
+        </>}
+        <span className="live-tag" dir="rtl">زنده</span>
+        <span className="live-sender" dir="auto">{screenSource.senderName}</span>
+        {!screenSource.audio && <span className="live-silent" dir="rtl">بدون صدا</span>}
+        <span className="grow"/>
+        {isHost && <button className="display-trigger is-sharing" type="button" onClick={display.stop} aria-label="توقف پخش زنده">
+          <ScreenShareOff size={17}/> پایان اشتراک</button>}
+        {!compact && <button className="icon" type="button" onClick={fullscreen} aria-label={fullscreenLabel} title={fullscreenLabel + ' (F)'}><FullscreenIcon/></button>}
+      </div>
+    </div>}
+    {screenSource && !live && <div className="player-controls" dir="ltr">
       <div className="timeline-line">
         <span className="timeline-rail" aria-hidden="true" data-buffer={hasBuffer ? 'true' : 'false'}
           style={{'--range-fill':played+'%', '--download-track':hasBuffer ? info.download : undefined}}/>
@@ -637,7 +665,7 @@ export function Player({
         <Link2/>{!online ? 'اتصال دوباره' : failed ? 'خطای پخش' : 'در حال بارگیری'}</span>}
       {compact && screenSource && <div className="video-title">
         <strong dir="auto">{screenSource.title}</strong>
-        <small>{screenSource.mode === 'local' ? 'فایل • ' + screenSource.senderName : 'لینک مستقیم'}</small>
+        <small>{live ? screenSource.senderName : screenSource.mode === 'local' ? 'فایل • ' + screenSource.senderName : 'لینک مستقیم'}</small>
       </div>}
       <div className="player-tool-buttons">
         <div className="player-voice-actions" role="group" aria-label="کنترل‌های تماس روی فیلم">
@@ -645,9 +673,9 @@ export function Player({
         </div>
         {compact && screenSource && <button type="button" className="icon"
           title={fillFrame ? 'نمایش کامل تصویر' : 'پر کردن قاب'} aria-label={fillFrame ? 'نمایش کامل تصویر' : 'پر کردن قاب'}
-          onClick={() => setFillFrame(!fillFrame)}>{fillFrame ? <Shrink size={18}/> : <Scan size={18}/>}</button>}
+          onClick={() => setFillFrame(!fillFrame)}>{fillFrame ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}</button>}
         {immersive && <button type="button" className="icon" title="جست‌وجو در سینما" aria-label="جست‌وجو در سینما" onClick={openCatalog}><Search size={19}/></button>}
-        {screenSource && (quality.available || (quality.nativeHls && levels.length > 1)
+        {screenSource && !live && (quality.available || (quality.nativeHls && levels.length > 1)
           ? <button type="button" className="quality bitrate-trigger" aria-label="کیفیت تصویر"
             aria-haspopup="dialog" title="کیفیت تصویر این دستگاه" data-mode={quality.light ? 'light' : 'direct'}
             onClick={() => openOverlay('quality')}>
@@ -660,6 +688,7 @@ export function Player({
     </div>
     {mobileNav && <div className="mobile-player-navigation">{mobileNav}</div>}
     {mobileSheet}
+    {display.modal}
     {sourcePicker}
     {catalog}
     {screenSource && overlay === 'subtitles' && <SubtitleDialog key={screenSource.id} source={screenSource}

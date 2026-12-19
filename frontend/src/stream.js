@@ -12,8 +12,9 @@ async function limitVideoBitrate(connection) {
   }
 }
 
-export function useStream(socket, source, available, host, video, online) {
-  const localID = source?.mode === 'local' ? source.id : null;
+export function useStream(socket, source, available, host, video, online, display) {
+  const live = source?.mode === 'screen';
+  const localID = live || source?.mode === 'local' ? source.id : null;
   const [remote, setRemote] = useState(null);
   const [streamStatus, setStreamStatus] = useState('');
   const [retry, setRetry] = useState(0);
@@ -23,10 +24,10 @@ export function useStream(socket, source, available, host, video, online) {
     setStreamStatus('');
     if (!localID || !online) return;
     if (!host && !available) {
-      setStreamStatus('ارتباط با دستگاه فرستنده قطع است.');
+      setStreamStatus(live ? 'در حال آماده‌سازی اشتراک صفحه…' : 'ارتباط با دستگاه فرستنده قطع است.');
       return;
     }
-    if (host && !video) return;
+    if (host && !video && !display) return;
     const peers = new Map();
     const waiting = new Map();
     const signalEvents = [];
@@ -46,20 +47,22 @@ export function useStream(socket, source, available, host, video, online) {
       const connection = peers.get(peer);
       if (connection) {
         connection.onconnectionstatechange = null;
+        connection.ontrack = connection.onicecandidate = null;
         connection.close();
         peers.delete(peer);
       }
     }
     async function getPeer(peer, reset = false) {
       if (reset) close(peer);
-      if (!config) config = api('ice');
-      const ice = await config;
+      if (!config) config = api(live ? 'voice/ice' : 'ice');
+      let ice;
+      try { ice = await config; } catch (issue) { config = null; throw issue; }
       if (!active) return null;
       if (peers.has(peer)) return peers.get(peer);
       const connection = new RTCPeerConnection(ice);
       peers.set(peer, connection);
       connection.onicecandidate = ({ candidate }) => {
-        if (candidate) signal(peer, 'ice', candidate.toJSON());
+        if (candidate && peers.get(peer) === connection) signal(peer, 'ice', candidate.toJSON());
       };
       connection.onconnectionstatechange = () => {
         if (!active || host) return;
@@ -78,7 +81,7 @@ export function useStream(socket, source, available, host, video, online) {
         const stream = new MediaStream();
         connection.ontrack = ({ track }) => {
           stream.addTrack(track);
-          if (active) setRemote(stream);
+          if (active && peers.get(peer) === connection) setRemote(stream);
         };
       }
       return connection;
@@ -117,11 +120,11 @@ export function useStream(socket, source, available, host, video, online) {
       }
       const start = () => {
         if (!active || capture) return;
-        const take = video.captureStream || video.mozCaptureStream;
+        const take = video?.captureStream || video?.mozCaptureStream;
         try {
-          if (!take) throw new Error('unsupported capture');
-          capture = take.call(video);
-          capture.addEventListener('addtrack', ({ track }) => {
+          if (!display && !take) throw new Error('unsupported capture');
+          capture = display || take.call(video);
+          if (!display) capture.addEventListener('addtrack', ({ track }) => {
             for (const connection of peers.values()) {
               if (connection.getSenders().some((sender) => sender.track?.kind === track.kind)) {
                 const sender = connection.getSenders().find((item) => item.track?.kind === track.kind);
@@ -131,10 +134,15 @@ export function useStream(socket, source, available, host, video, online) {
           });
           if (!capture.getVideoTracks().length) throw new Error('missing video track');
           void send(socket, 'stream:resume', localID).then(() => {
-            if (Number.isFinite(video.duration) && video.duration > 0) {
+            if (!display && active && Number.isFinite(video.duration) && video.duration > 0) {
               return send(socket, 'stream:metadata', { sourceId: localID, duration: video.duration });
             }
-          }).catch(() => {});
+          }).catch(() => {
+            if (display && active) {
+              setStreamStatus('اشتراک وصل نشد. دوباره تلاش کنید.');
+              if (socket.connected) socket.emit('stream:stop',localID,()=>{});
+            }
+          });
           for (const peer of requests) void offer(peer);
           requests.clear();
         } catch {
@@ -142,7 +150,7 @@ export function useStream(socket, source, available, host, video, online) {
           void send(socket, 'stream:stop', localID).catch(() => {});
         }
       };
-      if (video.readyState >= 2) start();
+      if (display || video.readyState >= 2) start();
       else video.addEventListener('loadeddata', start);
       watch('stream:request', ({ peer, sourceId }) => {
         if (!matches({ sourceId })) return;
@@ -164,7 +172,7 @@ export function useStream(socket, source, available, host, video, online) {
           await flush(peer, connection);
         } catch { close(peer); }
       });
-      signalEvents.push(['video-loaded', start]);
+      if (!display) signalEvents.push(['video-loaded', start]);
     } else {
       setStreamStatus('در حال وصل شدن به دستگاه فرستنده…');
       watch('stream:offer', async ({ peer, sourceId, payload }) => {
@@ -197,9 +205,9 @@ export function useStream(socket, source, available, host, video, online) {
         else socket.off(event, callback);
       }
       for (const peer of peers.keys()) close(peer);
-      for (const track of capture?.getTracks() || []) track.stop();
+      if (!display) for (const track of capture?.getTracks() || []) track.stop();
     };
-  }, [socket, localID, host ? true : available, host, host ? video : null, online, retry]);
+  }, [socket, localID, host ? true : available, host, host ? video : null, online, retry, display, live]);
 
   return { remote, streamStatus, retryStream: () => setRetry((value) => value + 1) };
 }
